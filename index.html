@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>隨機轉盤 — 姜姜今天吃什麼？</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  /* ===== 暖白米色畫布底 ===== */
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(232,196,170,0.3), transparent 60%),
+      radial-gradient(ellipse at 70% 80%, rgba(180,200,190,0.25), transparent 55%),
+      #f3ead8;
+    font-family: Georgia, 'Times New Roman', 'PingFang TC', 'Microsoft JhengHei', serif;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* 全域油畫顆粒 */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.15;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.25  0 0 0 0.6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  h1 {
+    color: #5b3a2a;
+    font-size: 2rem;
+    margin-bottom: 24px;
+    font-weight: normal;
+    font-style: italic;
+    letter-spacing: 2px;
+  }
+
+  .wheel-container {
+    position: relative;
+    width: 560px;
+    height: 560px;
+    margin-bottom: 26px;
+    filter: drop-shadow(0 14px 35px rgba(90,60,40,0.3));
+  }
+
+  /* 復古畫框 */
+  .wheel-frame {
+    position: absolute;
+    top: -18px; left: -18px;
+    width: 596px; height: 596px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg,
+      #c9a87c, #b8956a, #c9a87c, #d4b88f,
+      #c9a87c, #b8956a, #c9a87c, #d4b88f,
+      #c9a87c, #b8956a, #c9a87c, #d4b88f, #c9a87c);
+    box-shadow:
+      inset 0 0 12px rgba(0,0,0,0.15),
+      0 0 0 3px #a8845a, 0 0 0 6px #f3ead8, 0 0 0 9px #8b6f4e;
+    z-index: 1;
+  }
+
+  .nail {
+    position: absolute;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #f0d9b5, #b8956a);
+    top: 50%; left: 50%;
+    z-index: 3;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  }
+
+  canvas {
+    position: absolute;
+    top: 0; left: 0;
+    border-radius: 50%;
+    z-index: 2;
+  }
+
+  /* 中心瓷質圓 */
+  .center-circle {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fdf6e3, #f0e4c8, #d9c9a8);
+    z-index: 10;
+    box-shadow:
+      inset 0 2px 4px rgba(255,255,255,0.7),
+      inset 0 -3px 6px rgba(120,90,60,0.2),
+      0 4px 12px rgba(0,0,0,0.3);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.8rem;
+  }
+
+  /* 指針 — 尖端朝下 */
+  .pointer {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    filter: drop-shadow(0 4px 6px rgba(60,40,20,0.4));
+  }
+
+  /* 按鈕 */
+  .btn-spin {
+    padding: 13px 56px;
+    font-size: 1.2rem;
+    font-family: inherit;
+    font-style: italic;
+    color: #fdf6e3;
+    background: linear-gradient(180deg, #c47a5a 0%, #a85e3f 100%);
+    border: 2px solid #7a4128;
+    border-radius: 8px;
+    cursor: pointer;
+    letter-spacing: 3px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 4px 12px rgba(120,65,40,0.35);
+    transition: all 0.25s;
+  }
+  .btn-spin:hover { transform: translateY(-1px); filter: brightness(1.08); }
+  .btn-spin:active { transform: translateY(0); }
+  .btn-spin:disabled { background: #b8a994; border-color: #8e8475; cursor: not-allowed; box-shadow: none; }
+
+  /* 結果區 */
+  .result-box { margin-top: 20px; min-height: 72px; display: flex; flex-direction: column; align-items: center; }
+  .result-label { color: #8b6f4e; font-size: 0.9rem; font-style: italic; margin-bottom: 4px; letter-spacing: 1px; }
+  .result-text {
+    color: #5b3a2a; font-size: 2.4rem; font-weight: bold;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.5);
+    transition: all 0.3s; min-height: 2.8rem; letter-spacing: 2px;
+  }
+  .result-text.show { animation: fadeUp 0.6s cubic-bezier(0.2,0.7,0.2,1); }
+  @keyframes fadeUp { 0% { transform: translateY(12px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+
+  .confetti { position: fixed; z-index: 999; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<h1>姜姜今天吃什麼？</h1>
+
+<div class="wheel-container">
+  <div class="wheel-frame" id="frame"></div>
+
+  <!-- 指針 -->
+  <div class="pointer">
+    <svg width="42" height="44" viewBox="0 0 42 44">
+      <defs>
+        <linearGradient id="pg" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" style="stop-color:#e8c39e"/>
+          <stop offset="40%" style="stop-color:#b8734a"/>
+          <stop offset="100%" style="stop-color:#7a4128"/>
+        </linearGradient>
+      </defs>
+      <polygon points="21,44 0,4 42,4" fill="url(#pg)" stroke="#5b3a2a" stroke-width="1.5"/>
+    </svg>
+  </div>
+
+  <canvas id="wheelCanvas" width="560" height="560"></canvas>
+  <div class="center-circle">🍽️</div>
+</div>
+
+<button class="btn-spin" id="spinBtn" onclick="spin()">轉 動</button>
+
+<div class="result-box">
+  <div class="result-label">— 12 點鐘方向 —</div>
+  <div class="result-text" id="result">等待轉動…</div>
+</div>
+
+<script>
+// ===== 33 個菜名 =====
+const items = [
+  "生腌", "寿司", "牛丼饭", "酸汤脆哨饭",
+  "打抛饭", "汉堡", "鲜锅兔", "蘸水菜",
+  "蹄花汤", "凉拌菜", "东北菜", "水饺抄手",
+  "面", "越南粉", "干锅", "黄焖鸡",
+  "炒菜", "麻辣烫", "凉面小吃", "肥肠血旺",
+  "岭南牛杂", "肥肠粉", "江湖菜", "大盘鸡",
+  "兰州拉面", "湘菜", "冒菜", "清粥小菜",
+  "沙拉", "西餐简餐", "跷脚牛肉", "沙县小吃",
+  "粤菜"
+];
+
+// ===== 莫蘭迪復古色盤（33色循環）=====
+const colors = [
+  "#d4826a", // 1 珊瑚磚紅
+  "#7a8b6f", // 2 橄欖綠
+  "#5a8a9a", // 3 霧藍
+  "#c4a35a", // 4 赭石鵝黃
+  "#8aa87a", // 5 灰綠
+  "#d4b88f", // 6 奶咖
+  "#b85a4a", // 7 磚紅
+  "#8b6f4e", // 8 深棕
+  "#6b8a8a", // 9 灰藍綠
+  "#a8b88a", // 10 嫩葉綠
+  "#c99a6a", // 11 焦糖
+  "#9a7a8a", // 12 薰衣草灰
+  "#d4a070", // 13 赭橘
+  "#6a8a6a", // 14 苔綠
+  "#7a6a8a", // 15 灰紫
+  "#b88a5a", // 16 琥珀
+  "#5a7a8a", // 17 鋼藍
+  "#a87a6a", // 18 陶土
+  "#8a9a7a", // 19 鼠尾草
+  "#c08060", // 20 赤陶
+  "#6a7a8a", // 21 霧灰藍
+  "#b09060", // 22 蜂蜜棕
+  "#8a5a5a", // 23 磚褐
+  "#7a9a8a", // 24 鼠尾草綠
+  "#a89870", // 25 沙漠沙
+  "#9a6a8a", // 26 梅子灰
+  "#c0a060", // 27 芥末
+  "#6a8a7a", // 28 海草綠
+  "#b0b090", // 29 燕麥
+  "#a07060", // 30 陶棕
+  "#8a8a6a", // 31 橄欖灰
+  "#c09070", // 32 杏桃
+  "#7a7a6a"  // 33 石灰
+];
+
+const N = items.length; // 33
+
+// ===== Canvas 設定 =====
+const canvas = document.getElementById("wheelCanvas");
+const ctx = canvas.getContext("2d");
+const arc = (2 * Math.PI) / N;
+const cx = canvas.width / 2;
+const cy = canvas.height / 2;
+const radius = canvas.width / 2;
+
+let currentAngle = 0;
+let spinning = false;
+
+// 扇形對齊 12 點鐘
+const angleOffset = (3 * Math.PI / 2) - (arc / 2);
+
+// ===== 工具函數 =====
+function clamp(v) { return Math.max(0, Math.min(255, v)); }
+function shadeColor(hex, pct) {
+  const num = parseInt(hex.replace('#',''), 16);
+  let r = clamp((num >> 16) + pct);
+  let g = clamp(((num >> 8) & 0xff) + pct);
+  let b = clamp((num & 0xff) + pct);
+  return `rgb(${r},${g},${b})`;
+}
+
+// ===== 繪製扇形底色 + 油畫肌理 =====
+function drawSliceBackground(ctx, cx, cy, r, startA, endA, color) {
+  // 底色
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, r, startA, endA);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  // 厚塗筆觸肌理
+  const tmp = document.createElement('canvas');
+  tmp.width = tmp.height = 2 * r;
+  const tctx = tmp.getContext('2d');
+  const steps = 14;
+  for (let s = 0; s < steps; s++) {
+    const t = s / steps;
+    const ang = startA + (endA - startA) * t + (Math.random()-0.5)*0.12;
+    const len = r * (0.15 + Math.random() * 0.7);
+    const lw = 2 + Math.random() * 4;
+    tctx.strokeStyle = shadeColor(color, (Math.random()-0.45)*30);
+    tctx.lineWidth = lw;
+    tctx.lineCap = 'round';
+    tctx.beginPath();
+    const rx = r + (Math.random()-0.5)*6;
+    const ry = r + (Math.random()-0.5)*6;
+    tctx.ellipse(r, r, rx, ry, ang, 0, Math.PI*0.5);
+    tctx.stroke();
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, r, startA, endA);
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(tmp, cx - r, cy - r);
+  ctx.restore();
+
+  // 噪點
+  const img = ctx.getImageData(cx - r, cy - r, 2*r, 2*r);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (Math.random()-0.5)*14;
+    d[i]=clamp(d[i]+n); d[i+1]=clamp(d[i+1]+n); d[i+2]=clamp(d[i+2]+n);
+  }
+  ctx.putImageData(img, cx - r, cy - r);
+}
+
+// ===== 繪製整個轉盤 =====
+function drawWheel(rotation) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let i = 0; i < N; i++) {
+    const startAngle = rotation + angleOffset + i * arc;
+    const endAngle   = startAngle + arc;
+
+    // 1) 底色 + 油畫肌理
+    drawSliceBackground(ctx, cx, cy, radius, startAngle, endAngle, colors[i % colors.length]);
+
+    // 2) 分隔線（奶油白細線）
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, startAngle, startAngle);
+    ctx.lineTo(
+      cx + Math.cos(startAngle) * radius,
+      cy + Math.sin(startAngle) * radius
+    );
+    ctx.strokeStyle = "rgba(253,246,227,0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 3) 菜名文字（外推 + 放大）
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(startAngle + arc / 2);
+
+    const label = items[i];
+    const textR = radius * 0.74; // ★ 遠離圓心，推到外圈
+
+    // 動態字體：根據字數和扇形弧長計算
+    const sliceArcLen = radius * arc * 0.78; // 外圈弧長更長
+    const idealSize = sliceArcLen / label.length * 0.52;
+    let fontSize = Math.round(idealSize);
+    // 字數保護：大字更大、小字保底
+    if (label.length <= 2) fontSize = Math.max(fontSize, 26);   // 面→26px
+    else if (label.length <= 3) fontSize = Math.max(fontSize, 22); // 寿司→22px
+    else if (label.length <= 4) fontSize = Math.max(fontSize, 18); // 东北菜→18px
+    else if (label.length >= 5) fontSize = Math.max(fontSize, 15); // 牛丼饭→15px
+    if (label.length >= 6) fontSize = Math.max(fontSize, 13);   // 酸汤脆哨饭→13px
+    fontSize = Math.max(12, Math.min(28, fontSize)); // 全範圍 12~28px
+
+    ctx.font = `bold ${fontSize}px 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', Georgia, sans-serif`;
+    const tw2 = ctx.measureText(label).width;
+
+    // 膠囊襯底（更大、更圓）
+    const padX = 10, padY = 5;
+    const pillW = tw2 + padX * 2;
+    const pillH = fontSize + padY * 2 + 2;
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    // 半透明深色膠囊（加深一點，外圈底色亮時也清晰）
+    ctx.fillStyle = "rgba(45,30,15,0.6)";
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(textR - pillW/2, -pillH/2, pillW, pillH, pillH/2);
+    } else {
+      ctx.rect(textR - pillW/2, -pillH/2, pillW, pillH);
+    }
+    ctx.fill();
+
+    // 文字（更亮、更粗、更強陰影）
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "rgba(0,0,0,0.7)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 1;
+    ctx.fillText(label, textR, 0);
+
+    ctx.restore();
+  }
+
+  // 中心遮罩（配合文字外推，稍微縮小）
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, 0, 2*Math.PI);
+  ctx.fillStyle = "#f3ead8";
+  ctx.fill();
+}
+
+// ===== 初始繪製 =====
+drawWheel(currentAngle);
+
+// ===== 畫框小金釘 =====
+(function createNails() {
+  const frame = document.getElementById("frame");
+  const total = 24, r = 298;
+  for (let i = 0; i < total; i++) {
+    const a = (i/total)*Math.PI*2 - Math.PI/2;
+    const n = document.createElement("div");
+    n.className = "nail";
+    n.style.marginLeft = Math.cos(a)*r + "px";
+    n.style.marginTop  = Math.sin(a)*r + "px";
+    frame.appendChild(n);
+  }
+})();
+
+// ===== 轉動 =====
+function spin() {
+  if (spinning) return;
+  spinning = true;
+  document.getElementById("spinBtn").disabled = true;
+  const resultEl = document.getElementById("result");
+  resultEl.textContent = "轉動中…";
+  resultEl.classList.remove("show");
+
+  const extraRounds = 5 + Math.random()*5;
+  const targetRotation = extraRounds*2*Math.PI + Math.random()*2*Math.PI;
+  const duration = 3000;
+  const startTime = performance.now();
+  const startAngle = currentAngle;
+
+  function easeOutQuart(t) { return 1 - Math.pow(1-t, 4); }
+
+  function animate(now) {
+    const p = Math.min((now-startTime)/duration, 1);
+    currentAngle = startAngle + targetRotation * easeOutQuart(p);
+    drawWheel(currentAngle);
+    if (p < 1) requestAnimationFrame(animate);
+    else {
+      currentAngle = currentAngle % (2*Math.PI);
+      spinning = false;
+      document.getElementById("spinBtn").disabled = false;
+      showResult();
+      createConfetti();
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+// ===== 12 點鐘判定 =====
+function showResult() {
+  let raw = (3*Math.PI/2) - angleOffset - currentAngle;
+  raw = raw % (2*Math.PI);
+  if (raw < 0) raw += 2*Math.PI;
+  const index = Math.floor(raw / arc) % N;
+
+  const resultEl = document.getElementById("result");
+  resultEl.textContent = items[index];
+  resultEl.classList.add("show");
+}
+
+// ===== 撒花（Arias 暖色系） =====
+function createConfetti() {
+  const pal = ['#d4826a','#7a8b6f','#5a8a9a','#c4a35a','#8aa87a','#d4b88f','#b85a4a','#c99a6a','#9a7a8a','#a8b88a','#e8a840','#e85030','#c08060','#a89870'];
+  for (let i = 0; i < 50; i++) {
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.style.left = Math.random()*100 + "vw";
+    c.style.top = "-18px";
+    c.style.background = pal[Math.floor(Math.random()*pal.length)];
+    c.style.borderRadius = Math.random() > 0.5 ? "50%" : "2px";
+    c.style.width  = (Math.random()*7+5) + "px";
+    c.style.height = (Math.random()*7+5) + "px";
+    c.style.opacity = "0.85";
+    document.body.appendChild(c);
+    const x = (Math.random()-0.5)*280;
+    const y = window.innerHeight + 30;
+    const rot = Math.random()*720;
+    const dur = Math.random()*2000 + 1500;
+    c.animate([
+      { transform: `translate(0,0) rotate(0deg)`, opacity: 1 },
+      { transform: `translate(${x}px,${y}px) rotate(${rot}deg)`, opacity: 0 }
+    ], { duration: dur, easing: "cubic-bezier(0.25,0.46,0.45,0.94)" });
+    setTimeout(() => c.remove(), dur);
+  }
+}
+</script>
+</body>
+</html>
